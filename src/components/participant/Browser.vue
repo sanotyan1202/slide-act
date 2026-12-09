@@ -106,6 +106,10 @@ export default {
     this.getSlide();
   },
 
+  beforeDestroy: function() {
+    window.removeEventListener('resize', this.handleResize);
+  },
+
   methods: {
 
     handleResize: function() {

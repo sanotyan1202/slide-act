@@ -35,21 +35,32 @@ export default {
     this.initEmojiGird();
 
     // メッセージの監視
-    this.observeEmojis(this.floatEmoji);
+    this.unsubscribeEmojis = this.observeEmojis(this.floatEmoji);
   },
 
   mounted: function() {
 
     // 絵文字Gridの幅の変更を監視して、絵文字サイズを可変にする
-    const river = document.getElementById("emoji-river");    
-    const observer = new ResizeObserver(() => {
+    const river = document.getElementById("emoji-river");
+    this.resizeObserver = new ResizeObserver(() => {
       this.handleResize();
     });
 
-    observer.observe(river);
+    this.resizeObserver.observe(river);
 
     // 絵文字サイズを計算
     this.handleResize();
+  },
+
+  beforeDestroy: function() {
+    // 画面が消えた後に監視が動いてエラーにならないよう、すべて解除する
+    window.removeEventListener('resize', this.handleResize);
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
+    if (this.unsubscribeEmojis) {
+      this.unsubscribeEmojis();
+    }
   },
 
   methods: {
@@ -98,8 +109,8 @@ export default {
 
     observeEmojis: function(floatEmoji) {
 
-      // メッセージの監視
-      db.collection('emojis')
+      // メッセージの監視（戻り値は監視を解除する関数）
+      return db.collection('emojis')
         .where('slideId', '==', this.slide.id)
         .orderBy('createdAt')
         .startAt(this.dateOfVisit)

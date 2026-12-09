@@ -90,10 +90,21 @@ export default {
     
     // pdf要素のサイズ変更を監視する
     const pdfEl = document.querySelector("#pdf");
-    const observer = new ResizeObserver((entries) => {
+    this.resizeObserver = new ResizeObserver((entries) => {
       this.pdfHeight = entries[0].contentRect.height;
     });
-    observer.observe(pdfEl);
+    this.resizeObserver.observe(pdfEl);
+  },
+
+  beforeDestroy: function() {
+    // 画面が消えた後に監視が動かないよう、すべて解除する
+    document.removeEventListener("fullscreenchange", this.changeFullscreen, false);
+    document.removeEventListener("webkitfullscreenchange", this.changeFullscreen, false);
+    document.removeEventListener("mozfullscreenchange", this.changeFullscreen, false);
+    document.removeEventListener("MSFullscreenChange", this.changeFullscreen, false);
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
   },
 
   methods: {    

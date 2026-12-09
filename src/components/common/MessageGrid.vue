@@ -37,7 +37,7 @@ export default {
     this.initMessageGird();
 
     // メッセージの監視
-    this.observeMessages(this.floatMessage);
+    this.unsubscribeMessages = this.observeMessages(this.floatMessage);
   },
 
   mounted: function() {
@@ -45,12 +45,23 @@ export default {
     this.setFontSize();
 
     // メッセージGridの幅の変更を監視して、文字サイズを可変にする
-    const river= document.getElementById("message-river");    
-    const observer = new ResizeObserver(() => {
+    const river= document.getElementById("message-river");
+    this.resizeObserver = new ResizeObserver(() => {
       this.handleResize
     });
-    observer.observe(river);
+    this.resizeObserver.observe(river);
 
+  },
+
+  beforeDestroy: function() {
+    // 画面が消えた後に監視が動いてエラーにならないよう、すべて解除する
+    window.removeEventListener('resize', this.handleResize);
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
+    if (this.unsubscribeMessages) {
+      this.unsubscribeMessages();
+    }
   },
 
   methods: {
@@ -95,8 +106,8 @@ export default {
 
     observeMessages: function(floatMessage) {
 
-      // メッセージの監視
-      db.collection('messages')
+      // メッセージの監視（戻り値は監視を解除する関数）
+      return db.collection('messages')
         .where('slideId', '==', this.slide.id)
         .orderBy('createdAt')
         .startAt(this.dateOfVisit)

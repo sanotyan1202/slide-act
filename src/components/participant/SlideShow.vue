@@ -103,7 +103,14 @@ export default {
     }
 
     // ページの監視
-    this.observePage(this.setPage);
+    this.unsubscribePage = this.observePage(this.setPage);
+  },
+
+  beforeDestroy: function() {
+    // 画面が消えた後に監視が動かないよう解除する
+    if (this.unsubscribePage) {
+      this.unsubscribePage();
+    }
   },
 
   methods: {
@@ -131,9 +138,13 @@ export default {
 
     observePage: function(setPage) {
 
-      // ページの監視
-      db.collection('pages').doc(this.slide.id)
+      // ページの監視（戻り値は監視を解除する関数）
+      // pages は発表者が最初にページをめくるまで存在しないので、その間は何もしない
+      return db.collection('pages').doc(this.slide.id)
         .onSnapshot(function(doc) {
+          if (!doc.exists) {
+            return;
+          }
           setPage(doc.data().page);
       });
     },

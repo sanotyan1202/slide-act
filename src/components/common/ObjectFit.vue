@@ -1,9 +1,14 @@
 <template>
-    <div id="content-container" class="content-container" :style="containerSize">
-      <div id="slot-container" class="slot-container" :style="slotSize">
-          <slot  />
-      </div>
+  <!--
+    親要素いっぱいに広がる枠の中に、中身（PDF）の縦横比を保ったまま最大サイズで収める。
+    中身は絶対配置にしているので、中身の大きさが枠（＝親要素）の大きさに影響しない。
+    これにより「枠のサイズ → 中身のサイズ → 枠のサイズ…」の循環が起きず、画面が揺れない。
+  -->
+  <div ref="container" class="content-container">
+    <div ref="slot" class="slot-container" :style="slotStyle">
+      <slot />
     </div>
+  </div>
 </template>
 
 <script>
@@ -12,116 +17,92 @@ export default {
 
   data: function() {
     return {
-      containerWidth: 100,
-      containerHeight: 100,
-      contentWidth: 100,
-      contentHeight: 100,
+      containerWidth: 0,
+      containerHeight: 0,
+      // 中身の縦横比（幅 / 高さ）。PDF が表示されるまでは仮の値
+      contentAspect: 16 / 9,
     }
   },
 
   mounted: function() {
 
-    // コンテナのサイズを親要素に合わせる
-    this.resizeContainer();
-
-    // PDF（コンテンツ）のサイズ取得
-    // ただしmounted時はPDFのサイズが100/50であり、その後自動調整されるので、
-    // 自動調整を監視して、サイズを取得し直す
-    const contentEl = document.querySelector("#slot-container").children[0];
-    const slotObserver = new ResizeObserver((entries) => {
-      console.log(entries);
-      console.log("objectFit  :  " + this.contentWidth + "/" + this.contentHeight)
-
-      let changedContentWidth = Math.floor(entries[0].contentRect.width);
-      let changedContentHeight = Math.floor(entries[0].contentRect.height);
-
-      // 誤差レベルのサイズ変更で無限ループするので小さい差は無視
-      if(Math.abs(this.contentWidth - changedContentWidth) < 5 && Math.abs(this.contentHeight - changedContentHeight) < 5) {
-        return;
-      }
-
-      this.contentWidth = Math.floor(entries[0].contentRect.width);
-      this.contentHeight = Math.floor(entries[0].contentRect.height);
-
+    // 枠のサイズを監視する（枠のサイズは親要素だけで決まり、中身には左右されない）
+    this.containerObserver = new ResizeObserver((entries) => {
+      const rect = entries[0].contentRect;
+      this.containerWidth = rect.width;
+      this.containerHeight = rect.height;
     });
-    slotObserver.observe(contentEl);
+    this.containerObserver.observe(this.$refs.container);
 
+    // 中身（PDF）の縦横比を監視する
+    // PDF は読み込み後に本来の縦横比になるので、その変化を拾う
+    const contentEl = this.$refs.slot.firstElementChild;
+    if (contentEl) {
+      this.contentObserver = new ResizeObserver((entries) => {
+        const rect = entries[0].contentRect;
+        if (rect.width === 0 || rect.height === 0) {
+          return;
+        }
+        const aspect = rect.width / rect.height;
 
-    // 親要素のサイズ変更を監視し、コンテナを親要素のサイズに常に合わせる
-    const parentEl = document.querySelector("#content-container").parentElement;
-    const parentObserver = new ResizeObserver((entries) => {
-      this.containerWidth = Math.floor(entries[0].contentRect.width);
-      this.containerHeight = Math.floor(entries[0].contentRect.height);
-    });
-    parentObserver.observe(parentEl);
+        // 丸め誤差程度（1%未満）の変化は無視する
+        if (Math.abs(aspect - this.contentAspect) / this.contentAspect < 0.01) {
+          return;
+        }
+        this.contentAspect = aspect;
+      });
+      this.contentObserver.observe(contentEl);
+    }
   },
 
-
-  methods: {
-
-    resizeContainer: function() {
-      const parentEl = document.querySelector("#content-container").parentElement;
-
-      // コンテナを親要素の幅に合わせる
-      this.containerWidth = parentEl.clientWidth;
-      this.containerHeight = parentEl.clientHeight;
-    },
+  beforeDestroy: function() {
+    // 画面が消えた後に監視が動かないよう解除する
+    if (this.containerObserver) {
+      this.containerObserver.disconnect();
+    }
+    if (this.contentObserver) {
+      this.contentObserver.disconnect();
+    }
   },
 
   computed : {
-    containerSize: function() {
-      return {
-        '--containerWidth': this.containerWidth + 'px',
-        '--containerHeight': this.containerHeight + 'px',
-       };
-    },
-    slotSize: function() {
-      // コンテナの方が横広の場合
-      if (this.containerAspect > this.contentAspect) {
-        return {
-          '--contentWidth': 'none',
-          '--contentHeight': this.containerHeight + 'px',
-          '--contentAspect': this.contentWidth +  '/' + this.contentHeight
-        };
-      // コンテナの方が縦長の場合
-      } else {
-        return {
-          '--contentWidth': this.containerWidth + 'px',
-          '--contentHeight': 'none',
-          '--contentAspect': this.contentWidth +  '/' + this.contentHeight
-        };
+    slotStyle: function() {
+      if (this.containerWidth === 0 || this.containerHeight === 0) {
+        return {};
       }
+
+      let width = this.containerWidth;
+      let height = this.containerHeight;
+
+      if (width / height > this.contentAspect) {
+        // 枠の方が横長：高さに合わせる
+        width = height * this.contentAspect;
+      } else {
+        // 枠の方が縦長：幅に合わせる
+        height = width / this.contentAspect;
+      }
+
+      return {
+        width: Math.floor(width) + 'px',
+        height: Math.floor(height) + 'px',
+      };
     },
-    containerAspect: function() {    
-      return  this.containerWidth / this.containerHeight;
-    },
-    contentAspect: function() {    
-      return this.contentWidth / this.contentHeight;
-    }
   }
 }
 </script>
 
 <style scoped>
   .content-container {
-    box-sizing: border-box;
-    --containerWidth: 0px;
-    --containerHeight: 0px;
-    width: var(--containerWidth);
-    height: var(--containerHeight);
     position: relative;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
   }
 
   .slot-container {
     position: absolute;
-    --contentWidth: 0px;
-    --contentHeight: 0px;
-    width: var(--contentWidth);
-    height: var(--contentHeight);
-    --contentAspect: 2/1;
-    aspect-ratio: var(--contentAspect);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
 </style>
