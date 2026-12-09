@@ -1,8 +1,21 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write;
+    // アップロードされたスライド（pdf/{ユーザーID}/{ランダムなファイル名}）
+    match /pdf/{userId}/{fileId} {
+      // ファイル名を知っている人だけが読める（アップロード直後のダウンロードURL取得に必要）
+      // 一覧（list）は許可しないので、他人のファイル名を探すことはできない
+      // ※参加者はトークン付きのダウンロードURLで表示するため、このルールの影響を受けない
+      allow get;
+
+      // 新規アップロードは PDF・50MB 未満だけ。既存ファイルの上書きは不可
+      allow create: if request.resource.size < 50 * 1024 * 1024
+                    && request.resource.contentType == 'application/pdf';
+
+      // 発表者画面の「削除」ボタン用
+      allow delete;
     }
+
+    // それ以外の場所は読み書きすべて禁止（一覧の取得も含む）
   }
 }
